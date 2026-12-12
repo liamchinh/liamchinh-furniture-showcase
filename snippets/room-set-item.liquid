@@ -1,0 +1,101 @@
+{%- doc -%}
+  Renders one selectable row of the room set. Products with several variants get a
+  select, except the viewed product, which follows the variant picker of the page.
+  Price and quantity are for the smallest amount the variant can be bought in.
+
+  @param {object} product - The product to list.
+  @param {string} id - Unique id used for the form controls.
+  @param {boolean} [is_current] - Whether this is the product being viewed.
+
+  @example
+  {% render 'room-set-item', product: product, id: 'room-set-0', is_current: true %}
+{%- enddoc -%}
+
+{%- liquid
+  assign variant = product.selected_or_first_available_variant
+  assign quantity = variant.quantity_rule.min | default: 1
+
+  assign can_add = variant.available
+  assign is_disabled = false
+  unless can_add
+    assign is_disabled = true
+  endunless
+  assign line_price = variant.price | times: quantity
+
+  assign label = product.title | escape
+-%}
+
+<li
+  class="room-set__item"
+  ref="rows[]"
+  data-variant-id="{{ variant.id }}"
+  data-price="{{ line_price }}"
+  data-quantity="{{ quantity }}"
+  {% if is_current %}
+    data-current-product="{{ product.id }}"
+  {% endif %}
+>
+  <div class="room-set__choice">
+    {% render 'checkbox',
+      id: id,
+      name: id,
+      value: product.id,
+      label: label,
+      checked: can_add,
+      disabled: is_disabled,
+      events: 'on:change="/update"'
+    %}
+
+    {%- if is_current or product.variants.size == 1 -%}
+      {%- unless product.has_only_default_variant -%}
+        <span class="room-set__variant">{{ variant.title | escape }}</span>
+      {%- endunless -%}
+    {%- else -%}
+      <select
+        class="room-set__select"
+        aria-label="{{ 'accessibility.room_set_variant' | t: product: product.title | escape }}"
+        on:change="/update"
+        {% unless can_add %}
+          disabled
+        {% endunless %}
+      >
+        {%- for option in product.variants -%}
+          {%- assign option_quantity = option.quantity_rule.min | default: 1 -%}
+          <option
+            data-variant-id="{{ option.id }}"
+            data-price="{{ option.price | times: option_quantity }}"
+            data-quantity="{{ option_quantity }}"
+            {% if option.id == variant.id %}
+              selected
+            {% endif %}
+            {% unless option.available %}
+              disabled
+            {% endunless %}
+          >
+            {{- option.title | escape -}}
+            {%- unless option.available %} - {{ 'content.product_badge_sold_out' | t }}{% endunless -%}
+          </option>
+        {%- endfor -%}
+      </select>
+    {%- endif -%}
+  </div>
+
+  <span class="room-set__price">
+    <bdi
+      class="room-set__amount"
+      {% unless can_add %}
+        hidden
+      {% endunless %}
+    >
+      {%- render 'format-price', price: line_price -%}
+    </bdi>
+    <span
+      class="room-set__unavailable"
+      {% if can_add %}
+        hidden
+      {% endif %}
+    >
+      {{- 'content.product_badge_sold_out' | t -}}
+    </span>
+  </span>
+</li>

@@ -1,0 +1,160 @@
+{% doc %}
+  Renders one specification row (`dt` / `dd` pair) inside the `product-specs` list.
+  The value comes from the metafield named in `metafield_key`, read from the selected
+  variant first and then from the product, and finally from the `value` setting.
+  Dimension and weight metafields render both metric and imperial values so
+  `product-specs` can switch between them. Renders nothing when empty.
+
+  @example
+  {% content_for 'block', type: '_product-spec-row', id: 'spec-width' %}
+{% enddoc %}
+
+{%- liquid
+  assign block_settings = block.settings
+  assign label = block_settings.label | strip
+  assign metafield = null
+  assign convertible = false
+  assign text_value = ''
+
+  assign key_parts = block_settings.metafield_key | strip | split: '.'
+  if closest.product and key_parts.size == 2
+    assign namespace = key_parts[0] | strip
+    assign key = key_parts[1] | strip
+    if namespace != blank and key != blank
+      assign metafield = closest.product.selected_or_first_available_variant.metafields[namespace][key]
+      if metafield == blank
+        assign metafield = closest.product.metafields[namespace][key]
+      endif
+    endif
+  endif
+
+  if metafield != blank
+    case metafield.type
+      when 'dimension', 'weight'
+        assign source_number = metafield.value.value
+        # Unit may be an abbreviation (cm) or the Admin API enum name (CENTIMETERS)
+        assign source_unit = metafield.value.unit | downcase
+        assign convertible = true
+
+        # Factor converts the source unit into the other system's display unit
+        case source_unit
+          when 'mm', 'millimeters'
+            assign display_unit = 'mm'
+            assign system = 'metric'
+            assign factor = 0.0393701
+            assign other_unit = 'in'
+          when 'cm', 'centimeters'
+            assign display_unit = 'cm'
+            assign system = 'metric'
+            assign factor = 0.393701
+            assign other_unit = 'in'
+          when 'm', 'meters'
+            assign display_unit = 'm'
+            assign system = 'metric'
+            assign factor = 39.3701
+            assign other_unit = 'in'
+          when 'in', 'inches'
+            assign display_unit = 'in'
+            assign system = 'imperial'
+            assign factor = 2.54
+            assign other_unit = 'cm'
+          when 'ft', 'feet'
+            assign display_unit = 'ft'
+            assign system = 'imperial'
+            assign factor = 30.48
+            assign other_unit = 'cm'
+          when 'yd', 'yards'
+            assign display_unit = 'yd'
+            assign system = 'imperial'
+            assign factor = 91.44
+            assign other_unit = 'cm'
+          when 'g', 'grams'
+            assign display_unit = 'g'
+            assign system = 'metric'
+            assign factor = 0.00220462
+            assign other_unit = 'lb'
+          when 'kg', 'kilograms'
+            assign display_unit = 'kg'
+            assign system = 'metric'
+            assign factor = 2.20462
+            assign other_unit = 'lb'
+          when 'oz', 'ounces'
+            assign display_unit = 'oz'
+            assign system = 'imperial'
+            assign factor = 0.0283495
+            assign other_unit = 'kg'
+          when 'lb', 'pounds'
+            assign display_unit = 'lb'
+            assign system = 'imperial'
+            assign factor = 0.453592
+            assign other_unit = 'kg'
+          else
+            assign convertible = false
+        endcase
+
+        if convertible
+          # Show whole numbers without a trailing .0
+          assign rounded = source_number | round: 1
+          assign whole = source_number | round
+          if rounded == whole
+            assign source_display = whole
+          else
+            assign source_display = rounded
+          endif
+
+          assign other_number = source_number | times: factor
+          assign rounded = other_number | round: 1
+          assign whole = other_number | round
+          if rounded == whole
+            assign other_display = whole
+          else
+            assign other_display = rounded
+          endif
+
+          if system == 'metric'
+            assign other_system = 'imperial'
+          else
+            assign other_system = 'metric'
+          endif
+        else
+          assign text_value = metafield | metafield_text
+        endif
+      else
+        assign text_value = metafield | metafield_text
+    endcase
+  endif
+
+  if convertible == false and text_value == blank
+    assign text_value = block_settings.value
+  endif
+
+  # Liquid has no and/or precedence, so resolve the render condition in steps
+  assign has_value = convertible
+  if text_value != blank
+    assign has_value = true
+  endif
+-%}
+
+{%- if label != blank and has_value -%}
+  <div
+    class="product-specs__row"
+    {% if convertible %}
+      data-convertible
+    {% endif %}
+    {{ block.shopify_attributes }}
+  >
+    <dt class="product-specs__label">{{ label | escape }}</dt>
+    <dd class="product-specs__value">
+      {%- if convertible -%}
+        <span data-unit-system="{{ system }}">{{ source_display }} {{ display_unit }}</span>
+        <span data-unit-system="{{ other_system }}">{{ other_display }} {{ other_unit }}</span>
+      {%- else -%}
+        {{ text_value | escape }}
+      {%- endif -%}
+    </dd>
+  </div>
+{%- endif -%}
+
+{% comment %}
+  The schema is left out of this copy, because its typography settings follow Shopify Horizon.
+{% endcomment %}

@@ -1,0 +1,47 @@
+{%- doc -%}
+  Outputs a dimension metafield as a number of centimetres, read from the selected variant
+  first and then from the product. Outputs nothing when it is missing or has another type.
+
+  @param {object} product - The product that owns the metafield.
+  @param {string} metafield_key - The metafield as namespace.key.
+
+  @example
+  {% capture width %}{% render 'dimension-in-cm', product: product, metafield_key: 'custom.width' %}{% endcapture %}
+{%- enddoc -%}
+
+{%- liquid
+  assign key_parts = metafield_key | strip | split: '.'
+  if key_parts.size == 2
+    assign namespace = key_parts[0] | strip
+    assign key = key_parts[1] | strip
+    if namespace != blank and key != blank
+      assign metafield = product.selected_or_first_available_variant.metafields[namespace][key]
+      if metafield == blank
+        assign metafield = product.metafields[namespace][key]
+      endif
+    endif
+  endif
+
+  if metafield.type == 'dimension' and metafield.value.value > 0
+    # Unit may be an abbreviation (cm) or the Admin API enum name (CENTIMETERS)
+    assign unit = metafield.value.unit | downcase
+    assign factor = null
+    case unit
+      when 'mm', 'millimeters'
+        assign factor = 0.1
+      when 'cm', 'centimeters'
+        assign factor = 1
+      when 'm', 'meters'
+        assign factor = 100
+      when 'in', 'inches'
+        assign factor = 2.54
+      when 'ft', 'feet'
+        assign factor = 30.48
+      when 'yd', 'yards'
+        assign factor = 91.44
+    endcase
+    if factor
+      echo metafield.value.value | times: factor
+    endif
+  endif
+-%}

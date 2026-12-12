@@ -1,0 +1,280 @@
+{% doc %}
+  Renders a product specification list from `_product-spec-row` child blocks, with an
+  optional metric / imperial toggle when at least one row has a convertible value,
+  an optional "Will it fit?" check, and an optional dimension diagram read from the file metafield named in
+  `diagram_metafield_key` on the selected variant, then on `closest.product`. Only image
+  files are shown, so the diagram keeps its intrinsic size and responsive widths.
+  Outside the theme editor, a block with no row value and no diagram renders nothing, or a
+  hidden element when another variant could still fill it.
+
+  @example
+  {% content_for 'block', type: 'product-specs', id: 'product-specs' %}
+{% enddoc %}
+
+{%- liquid
+  assign block_settings = block.settings
+  capture rows
+    content_for 'blocks'
+  endcapture
+
+  assign has_rows = false
+  if rows contains 'product-specs__row'
+    assign has_rows = true
+  endif
+
+  # The fit check needs all three dimensions of the selected variant
+  assign has_fit_check = false
+  if block_settings.show_fit_check and closest.product
+    capture fit_width
+      render 'dimension-in-cm', product: closest.product, metafield_key: block_settings.width_metafield_key
+    endcapture
+    capture fit_depth
+      render 'dimension-in-cm', product: closest.product, metafield_key: block_settings.depth_metafield_key
+    endcapture
+    capture fit_height
+      render 'dimension-in-cm', product: closest.product, metafield_key: block_settings.height_metafield_key
+    endcapture
+    assign fit_width = fit_width | strip
+    assign fit_depth = fit_depth | strip
+    assign fit_height = fit_height | strip
+    if fit_width != blank and fit_depth != blank and fit_height != blank
+      assign has_fit_check = true
+    endif
+  endif
+
+  assign show_toggle = false
+  if block_settings.show_unit_toggle
+    if has_fit_check or rows contains 'data-convertible'
+      assign show_toggle = true
+    endif
+  endif
+
+  assign default_unit = block_settings.default_unit_system | default: 'metric'
+
+  # Dimension diagram: a file_reference metafield; only MediaImage values render
+  assign diagram = null
+  if block_settings.show_dimension_diagram and closest.product
+    assign diagram_parts = block_settings.diagram_metafield_key | strip | split: '.'
+    if diagram_parts.size == 2
+      assign diagram_namespace = diagram_parts[0] | strip
+      assign diagram_key = diagram_parts[1] | strip
+      if diagram_namespace != blank and diagram_key != blank
+        assign diagram = closest.product.selected_or_first_available_variant.metafields[diagram_namespace][diagram_key].value
+        if diagram == blank
+          assign diagram = closest.product.metafields[diagram_namespace][diagram_key].value
+        endif
+      endif
+    endif
+  endif
+
+  assign has_diagram = false
+  if diagram != blank and diagram.media_type == 'image'
+    assign has_diagram = true
+  endif
+
+  if has_diagram
+    assign diagram_alt = 'content.dimension_diagram_alt' | t: product: closest.product.title
+    if diagram.alt != blank
+      assign diagram_alt = diagram.alt
+    endif
+  endif
+
+  assign has_content = false
+  if has_rows or has_diagram or has_fit_check or request.design_mode
+    assign has_content = true
+  endif
+-%}
+
+{%- if has_content or closest.product.has_only_default_variant == false -%}
+  <script
+    src="{{ 'product-specs.js' | asset_url }}"
+    type="module"
+    fetchpriority="low"
+  ></script>
+
+  <product-specs-component
+    class="product-specs spacing-style"
+    style="{% render 'spacing-style', settings: block_settings %}"
+    data-active-unit="{{ default_unit }}"
+    data-block-id="{{ block.id }}"
+    {% unless has_content %}
+      hidden
+    {% endunless %}
+    {{ block.shopify_attributes }}
+  >
+    {%- if block_settings.heading != blank or show_toggle -%}
+      <div class="product-specs__header">
+        {%- if block_settings.heading != blank -%}
+          <h2 class="product-specs__heading h5">{{ block_settings.heading | escape }}</h2>
+        {%- endif -%}
+
+        {%- if show_toggle -%}
+          <div
+            class="product-specs__toggle"
+            role="group"
+            aria-label="{{ 'accessibility.product_specs_units' | t }}"
+          >
+            {%- assign units = 'metric,imperial' | split: ',' -%}
+            {%- for unit in units -%}
+              {%- assign unit_label_key = 'content.unit_' | append: unit -%}
+              <button
+                type="button"
+                class="product-specs__toggle-button"
+                data-unit="{{ unit }}"
+                ref="buttons[]"
+                aria-pressed="{% if unit == default_unit %}true{% else %}false{% endif %}"
+                on:click="/setUnit"
+              >
+                {{ unit_label_key | t }}
+              </button>
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    {%- if has_rows or request.design_mode -%}
+      <dl class="product-specs__list">
+        {{ rows }}
+      </dl>
+    {%- endif -%}
+
+    {%- if has_fit_check -%}
+      {% render 'fit-check', id: block.id, width: fit_width, depth: fit_depth, height: fit_height %}
+    {%- endif -%}
+
+    {%- if has_diagram -%}
+      <figure class="product-specs__diagram">
+        {{
+          diagram
+          | image_url: width: 1200
+          | image_tag:
+            class: 'product-specs__diagram-image',
+            widths: '400, 600, 800, 1000, 1200',
+            sizes: '(min-width: 480px) 448px, 100vw',
+            loading: 'lazy',
+            alt: diagram_alt
+        }}
+      </figure>
+    {%- endif -%}
+  </product-specs-component>
+{%- endif -%}
+
+{% stylesheet %}
+  .product-specs {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-sm);
+    min-width: 0;
+  }
+
+  .product-specs[hidden] {
+    display: none;
+  }
+
+  .product-specs__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-sm);
+  }
+
+  .product-specs__heading {
+    margin: 0;
+  }
+
+  .product-specs__toggle {
+    display: inline-flex;
+    padding: var(--padding-2xs);
+    border: var(--style-border-width) solid rgb(var(--color-border-rgb) / var(--opacity-20));
+    border-radius: var(--style-border-radius-pills);
+  }
+
+  /* Without the module the toggle cannot work, so the default system stays visible */
+  product-specs-component:not(:defined) .product-specs__toggle {
+    display: none;
+  }
+
+  .product-specs__toggle-button {
+    min-height: 32px;
+    padding-block: var(--padding-2xs);
+    padding-inline: var(--padding-sm);
+    border: 0;
+    border-radius: var(--style-border-radius-pills);
+    background: transparent;
+    color: var(--color-foreground);
+    font: inherit;
+    font-size: var(--font-paragraph--size);
+    cursor: pointer;
+    transition:
+      background-color var(--animation-speed-fast) var(--animation-easing),
+      color var(--animation-speed-fast) var(--animation-easing);
+  }
+
+  .product-specs__toggle-button[aria-pressed='true'] {
+    background: var(--color-foreground);
+    color: var(--color-background);
+  }
+
+  .product-specs__toggle-button:focus-visible {
+    outline: var(--focus-outline-width) solid currentcolor;
+    outline-offset: var(--focus-outline-offset);
+  }
+
+  .product-specs__list {
+    margin: 0;
+    font-size: var(--font-paragraph--size);
+  }
+
+  .product-specs__row {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--gap-sm);
+    padding-block: var(--padding-sm);
+    border-block-end: 1px solid rgb(var(--color-border-rgb) / var(--opacity-20));
+  }
+
+  .product-specs__label,
+  .product-specs__value {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .product-specs__label {
+    color: rgb(var(--color-foreground-rgb) / var(--opacity-70));
+  }
+
+  .product-specs__diagram {
+    margin: 0;
+    min-width: 0;
+    padding: var(--padding-sm);
+    border: 1px solid rgb(var(--color-border-rgb) / var(--opacity-20));
+    border-radius: var(--style-border-radius-inputs);
+    background: var(--color-background);
+  }
+
+  .product-specs__diagram-image {
+    display: block;
+    width: 100%;
+    max-width: 28rem;
+    height: auto;
+    margin-inline: auto;
+  }
+
+  .product-specs[data-active-unit='metric'] [data-unit-system='imperial'],
+  .product-specs[data-active-unit='imperial'] [data-unit-system='metric'] {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .product-specs__toggle-button {
+      transition: none;
+    }
+  }
+{% endstylesheet %}
+
+{% comment %}
+  The schema is left out of this copy, because its typography settings follow Shopify Horizon.
+{% endcomment %}

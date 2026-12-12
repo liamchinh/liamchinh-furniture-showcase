@@ -1,0 +1,205 @@
+{%- doc -%}
+  Renders a list of the viewed product and its room set, with one button that adds every
+  selected item to the cart in a single request. Hidden until its module loads, because
+  the product cards above already work without JavaScript.
+
+  @param {object} product - The product being viewed.
+  @param {object} room_products - The products in the set.
+  @param {number} limit - The most set products to list.
+  @param {string} section_id - The id of the containing section.
+
+  @example
+  {% render 'room-set', product: product, room_products: section.settings.products, limit: 4, section_id: section.id %}
+{%- enddoc -%}
+
+{%- liquid
+  assign item_count = 0
+
+  capture rows
+    # A subscription-only product needs a selling plan, which this list cannot choose
+    unless product.requires_selling_plan
+      assign row_id = 'room-set-' | append: section_id | append: '-current'
+      render 'room-set-item', product: product, id: row_id, is_current: true
+      assign item_count = item_count | plus: 1
+    endunless
+
+    for room_product in room_products limit: limit
+      if room_product.id == product.id or room_product.requires_selling_plan
+        continue
+      endif
+      assign row_id = 'room-set-' | append: section_id | append: '-' | append: forloop.index
+      render 'room-set-item', product: room_product, id: row_id
+      assign item_count = item_count | plus: 1
+    endfor
+  endcapture
+
+  # One label per possible count, so each language keeps its own plural rules
+  assign labels = 'actions.select_items' | t
+  for count in (1..item_count)
+    assign label = 'actions.add_items_to_cart' | t: count: count
+    assign labels = labels | append: '|' | append: label
+  endfor
+  assign label_list = labels | split: '|'
+
+  assign money_format = shop.money_format
+  if settings.currency_code_enabled_product_pages
+    assign money_format = shop.money_with_currency_format
+  endif
+-%}
+
+{%- if item_count > 1 -%}
+  <script
+    src="{{ 'room-set.js' | asset_url }}"
+    type="module"
+    fetchpriority="low"
+  ></script>
+
+  <room-set-component
+    class="room-set"
+    data-labels="{{ label_list | json | escape }}"
+    data-money-format="{{ money_format | strip_html | escape }}"
+    data-currency="{{ cart.currency.iso_code }}"
+    data-added-text="{{ 'actions.added' | t | escape }}"
+    data-error-text="{{ 'products.product.add_to_cart_error' | t | escape }}"
+  >
+    <h3
+      class="room-set__heading h5"
+      id="RoomSetHeading-{{ section_id }}"
+    >
+      {{ 'content.room_set_heading' | t }}
+    </h3>
+
+    <ul
+      class="room-set__list list-unstyled"
+      role="list"
+      aria-labelledby="RoomSetHeading-{{ section_id }}"
+    >
+      {{ rows }}
+    </ul>
+
+    <div class="room-set__footer">
+      <p class="room-set__total">
+        {{ 'content.room_set_total' | t }}
+        <bdi
+          class="room-set__total-amount"
+          ref="total"
+        ></bdi>
+      </p>
+      <button
+        type="button"
+        class="button room-set__button"
+        ref="button"
+        on:click="/addToCart"
+      ></button>
+    </div>
+
+    <p
+      class="room-set__status"
+      role="status"
+      ref="status"
+    ></p>
+  </room-set-component>
+{%- endif -%}
+
+{% stylesheet %}
+  .room-set {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-sm);
+    min-width: 0;
+    max-width: 48rem;
+  }
+
+  /* Without the module the panel cannot add anything */
+  .room-set:not(:defined) {
+    display: none;
+  }
+
+  .room-set__heading,
+  .room-set__total,
+  .room-set__status {
+    margin: 0;
+  }
+
+  .room-set__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-block-start: 1px solid rgb(var(--color-border-rgb) / var(--opacity-20));
+  }
+
+  .room-set__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-md);
+    min-height: var(--minimum-touch-target);
+    padding-block: var(--padding-sm);
+    border-block-end: 1px solid rgb(var(--color-border-rgb) / var(--opacity-20));
+  }
+
+  .room-set__choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--gap-md);
+    row-gap: var(--gap-xs);
+    min-width: 0;
+  }
+
+  .room-set .checkbox__label-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .room-set__variant,
+  .room-set__unavailable {
+    color: rgb(var(--color-foreground-rgb) / var(--opacity-70));
+  }
+
+  .room-set__select {
+    max-width: 100%;
+    min-height: var(--minimum-touch-target);
+    padding-inline: var(--padding-sm);
+    border: var(--style-border-width-inputs) solid var(--color-input-border);
+    background-color: var(--color-input-background);
+    color: var(--color-input-text);
+  }
+
+  .room-set__select:focus-visible {
+    outline: var(--focus-outline-width) solid currentcolor;
+    outline-offset: var(--focus-outline-offset);
+  }
+
+  .room-set__price {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .room-set__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-md);
+  }
+
+  .room-set__total-amount {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .room-set__status:empty {
+    display: none;
+  }
+
+  .room-set__status[data-state='error'] {
+    color: var(--color-error);
+  }
+
+  @media screen and (max-width: 749px) {
+    .room-set__button {
+      width: 100%;
+    }
+  }
+{% endstylesheet %}

@@ -1,0 +1,200 @@
+{%- doc -%}
+  Renders inputs for the shopper's space and doorway, and says whether the product fits.
+  Belongs inside `product-specs-component`, which sets the unit and whose styles show the
+  label of the active unit. Hidden until its module loads.
+
+  @param {string} id - Unique id used for the form controls.
+  @param {string} width - Product width in centimetres.
+  @param {string} depth - Product depth in centimetres.
+  @param {string} height - Product height in centimetres.
+
+  @example
+  {% render 'fit-check', id: block.id, width: '180', depth: '92', height: '82' %}
+{%- enddoc -%}
+
+<script
+  src="{{ 'fit-check.js' | asset_url }}"
+  type="module"
+  fetchpriority="low"
+></script>
+
+<fit-check-component
+  class="fit-check"
+  ref="fitCheck"
+  data-width="{{ width }}"
+  data-depth="{{ depth }}"
+  data-height="{{ height }}"
+  data-space-fits="{{ 'content.fit_check_space_fits' | t: width: '[width]', depth: '[depth]' | escape }}"
+  data-space-fits-turned="{{ 'content.fit_check_space_fits_turned' | t: width: '[width]', depth: '[depth]' | escape }}"
+  data-space-too-big="{{ 'content.fit_check_space_too_big' | t: amount: '[amount]' | escape }}"
+  data-doorway-fits="{{ 'content.fit_check_doorway_fits' | t: amount: '[amount]' | escape }}"
+  data-doorway-too-big="{{ 'content.fit_check_doorway_too_big' | t: amount: '[amount]' | escape }}"
+>
+  <h3 class="fit-check__heading h6">{{ 'content.fit_check_heading' | t }}</h3>
+
+  {%- assign groups = 'space:width,depth,height_optional|doorway:width,height' | split: '|' -%}
+  {%- for group in groups -%}
+    {%- liquid
+      assign group_parts = group | split: ':'
+      assign group_name = group_parts[0]
+      assign fields = group_parts[1] | split: ','
+      assign legend_key = 'content.fit_check_' | append: group_name
+    -%}
+    <fieldset class="fit-check__group">
+      <legend class="fit-check__legend">{{ legend_key | t }}</legend>
+      {%- for field in fields -%}
+        {%- liquid
+          assign field_id = 'fit-check-' | append: id | append: '-' | append: group_name | append: '-' | append: field
+          assign label_key = 'content.fit_check_' | append: field
+          assign side = field | remove: '_optional'
+        -%}
+        <div class="fit-check__field">
+          <label
+            class="fit-check__label"
+            for="{{ field_id }}"
+          >
+            {{ label_key | t }}
+            <span data-unit-system="metric">(cm)</span>
+            <span data-unit-system="imperial">(in)</span>
+          </label>
+          <input
+            class="fit-check__input"
+            id="{{ field_id }}"
+            type="number"
+            inputmode="decimal"
+            min="0"
+            step="any"
+            autocomplete="off"
+            data-field="{{ group_name }}.{{ side }}"
+            ref="inputs[]"
+            on:input="/handleInput"
+          >
+        </div>
+      {%- endfor -%}
+    </fieldset>
+  {%- endfor -%}
+
+  <div
+    class="fit-check__results"
+    role="status"
+  >
+    {%- assign result_names = 'space,doorway' | split: ',' -%}
+    {%- for name in result_names -%}
+      <p
+        class="fit-check__result"
+        ref="{{ name }}Result"
+        hidden
+      >
+        <span
+          class="svg-wrapper fit-check__icon fit-check__icon--fits"
+          aria-hidden="true"
+        >
+          {{- 'icon-checkmark.svg' | inline_asset_content -}}
+        </span>
+        <span
+          class="svg-wrapper fit-check__icon fit-check__icon--too-big"
+          aria-hidden="true"
+        >
+          {{- 'icon-error.svg' | inline_asset_content -}}
+        </span>
+        <span data-message></span>
+      </p>
+    {%- endfor -%}
+  </div>
+
+  <p class="fit-check__note">{{ 'content.fit_check_note' | t }}</p>
+</fit-check-component>
+
+{% stylesheet %}
+  .fit-check {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-sm);
+    min-width: 0;
+    padding-block: var(--padding-sm);
+  }
+
+  .fit-check:not(:defined) {
+    display: none;
+  }
+
+  .fit-check__heading,
+  .fit-check__result,
+  .fit-check__note {
+    margin: 0;
+  }
+
+  .fit-check__group {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--gap-sm);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .fit-check__legend {
+    padding: 0;
+    margin-block-end: var(--margin-2xs);
+  }
+
+  .fit-check__field {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: var(--gap-2xs);
+    min-width: 0;
+  }
+
+  .fit-check__label,
+  .fit-check__note {
+    font-size: var(--font-size--sm);
+    color: rgb(var(--color-foreground-rgb) / var(--opacity-70));
+  }
+
+  .fit-check__input {
+    width: 100%;
+    min-height: var(--minimum-touch-target);
+    padding-inline: var(--padding-sm);
+    border: var(--style-border-width-inputs) solid var(--color-input-border);
+    color: var(--color-input-text);
+  }
+
+  .fit-check__input:focus-visible {
+    outline: var(--focus-outline-width) solid currentcolor;
+    outline-offset: var(--focus-outline-offset);
+  }
+
+  .fit-check__results {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-2xs);
+  }
+
+  .fit-check__result {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--gap-xs);
+  }
+
+  .fit-check__result[hidden],
+  .fit-check__result:not([data-fits]) .fit-check__icon--fits,
+  .fit-check__result[data-fits] .fit-check__icon--too-big {
+    display: none;
+  }
+
+  .fit-check__icon {
+    flex-shrink: 0;
+    width: 1lh;
+    height: 1lh;
+  }
+
+  .fit-check__icon--fits {
+    color: var(--color-success);
+  }
+
+  .fit-check__icon--too-big {
+    color: var(--color-error);
+  }
+{% endstylesheet %}
