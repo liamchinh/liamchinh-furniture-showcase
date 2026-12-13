@@ -1,10 +1,7 @@
 import { Component } from '@theme/component';
 import { morph } from '@theme/morph';
 import { StandardEvents, ProductSelectEvent } from '@shopify/events';
-
-const STORAGE_KEY = 'product-specs-unit';
-const UNIT_CHANGE_EVENT = 'product-specs:unit-change';
-const UNITS = ['metric', 'imperial'];
+import { UNIT_CHANGE_EVENT, UNITS, readUnit, saveUnit } from '@theme/fit-preferences';
 
 /**
  * Switches product specification values between metric and imperial units.
@@ -30,7 +27,7 @@ class ProductSpecsComponent extends Component {
       signal,
     });
 
-    const storedUnit = readStoredUnit();
+    const storedUnit = readUnit();
     if (storedUnit) this.#applyUnit(storedUnit);
   }
 
@@ -38,7 +35,7 @@ class ProductSpecsComponent extends Component {
   updatedCallback() {
     super.updatedCallback();
 
-    const storedUnit = readStoredUnit();
+    const storedUnit = readUnit();
     if (storedUnit) this.#applyUnit(storedUnit);
   }
 
@@ -54,15 +51,7 @@ class ProductSpecsComponent extends Component {
   setUnit(event) {
     const button = event.target instanceof Element ? event.target.closest('[data-unit]') : null;
     const unit = button?.getAttribute('data-unit');
-    if (!unit || !UNITS.includes(unit)) return;
-
-    try {
-      localStorage.setItem(STORAGE_KEY, unit);
-    } catch {
-      // Storage can be unavailable (private mode). The toggle still works for this page.
-    }
-
-    document.dispatchEvent(new CustomEvent(UNIT_CHANGE_EVENT, { detail: { unit } }));
+    if (unit && UNITS.includes(unit)) saveUnit(unit);
   }
 
   /** @param {Event} event */
@@ -107,15 +96,6 @@ class ProductSpecsComponent extends Component {
 
     // Until its module loads the fit check has no setUnit, and reads the unit when it connects
     this.refs.fitCheck?.setUnit?.(unit);
-  }
-}
-
-/** @returns {string | null} */
-function readStoredUnit() {
-  try {
-    return localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
   }
 }
 

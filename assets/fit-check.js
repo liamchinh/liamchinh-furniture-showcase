@@ -1,15 +1,15 @@
 import { Component } from '@theme/component';
-import { checkDoorway, checkSpace } from '@theme/fit-math';
+import { checkDoorway, checkSpace, fromCm, toCm } from '@theme/fit-math';
+import { readSpace, saveSpace } from '@theme/fit-preferences';
 import { debounce } from '@theme/utilities';
-
-const CM_PER_INCH = 2.54;
 
 // Waits for a pause in typing, so screen readers hear one result and not one per digit
 const UPDATE_DELAY = 400;
 
 /**
  * Tells shoppers whether the product fits their space and doorway. Measurements are kept
- * in centimetres, so switching units back and forth does not change them.
+ * in centimetres, so switching units back and forth does not change them. The width and depth
+ * of the space are saved, and shared with the space finder on collection pages.
  *
  * @typedef {object} FitCheckRefs
  * @property {HTMLInputElement[]} inputs
@@ -21,7 +21,7 @@ const UPDATE_DELAY = 400;
 class FitCheckComponent extends Component {
   requiredRefs = ['inputs', 'spaceResult', 'doorwayResult'];
 
-  #imperial = false;
+  #unit = 'metric';
 
   /**
    * Centimetres by field. A missing field is empty, NaN is a value that is not a size.
@@ -31,6 +31,9 @@ class FitCheckComponent extends Component {
 
   connectedCallback() {
     super.connectedCallback();
+    const { width, depth } = readSpace();
+    if (width) this.#sizes['space.width'] = width;
+    if (depth) this.#sizes['space.depth'] = depth;
     this.#syncUnit();
   }
 
@@ -50,12 +53,12 @@ class FitCheckComponent extends Component {
    * @param {string} unit - `metric` or `imperial`.
    */
   setUnit(unit) {
-    this.#imperial = unit === 'imperial';
+    this.#unit = unit;
 
     for (const input of this.refs.inputs) {
       const size = this.#sizes[input.dataset.field ?? ''];
       if (size === undefined) input.value = '';
-      else if (size > 0) input.value = String(this.#toUnit(size));
+      else if (size > 0) input.value = String(fromCm(size, this.#unit));
     }
 
     this.#update();
@@ -67,7 +70,11 @@ class FitCheckComponent extends Component {
     const isEmpty = target.value === '' && !target.validity.badInput;
 
     if (isEmpty) delete this.#sizes[field];
-    else this.#sizes[field] = target.valueAsNumber > 0 ? target.valueAsNumber * this.#cmPerUnit : NaN;
+    else this.#sizes[field] = target.valueAsNumber > 0 ? toCm(target.valueAsNumber, this.#unit) : NaN;
+
+    if (field === 'space.width' || field === 'space.depth') {
+      saveSpace({ width: this.#sizes['space.width'], depth: this.#sizes['space.depth'] });
+    }
 
     this.#updateLater();
   }
@@ -120,24 +127,12 @@ class FitCheckComponent extends Component {
    */
   #showResult(element, fits, template = '', lengths = {}) {
     const text = template.replace(/\[(\w+)\]/g, (_, name) => {
-      return `${this.#toUnit(lengths[name] ?? 0)} ${this.#imperial ? 'in' : 'cm'}`;
+      return `${fromCm(lengths[name] ?? 0, this.#unit)} ${this.#unit === 'imperial' ? 'in' : 'cm'}`;
     });
     const message = element.querySelector('[data-message]');
     if (message && message.textContent !== text) message.textContent = text;
     element.toggleAttribute('data-fits', fits);
     element.hidden = false;
-  }
-
-  get #cmPerUnit() {
-    return this.#imperial ? CM_PER_INCH : 1;
-  }
-
-  /**
-   * Converts centimetres to the shown unit, rounded to one decimal like the specifications.
-   * @param {number} cm
-   */
-  #toUnit(cm) {
-    return Math.round((cm / this.#cmPerUnit) * 10) / 10;
   }
 }
 

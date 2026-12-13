@@ -1,21 +1,23 @@
 {%- doc -%}
-  Outputs a dimension metafield as a number of centimetres, read from the selected variant
+  Outputs a dimension metafield as a number of centimetres, read from the variant
   first and then from the product. Outputs nothing when it is missing or has another type.
 
   @param {object} product - The product that owns the metafield.
   @param {string} metafield_key - The metafield as namespace.key.
+  @param {object} [variant] - The variant to read first. Defaults to the selected one.
 
   @example
   {% capture width %}{% render 'dimension-in-cm', product: product, metafield_key: 'custom.width' %}{% endcapture %}
 {%- enddoc -%}
 
 {%- liquid
+  assign source_variant = variant | default: product.selected_or_first_available_variant
   assign key_parts = metafield_key | strip | split: '.'
   if key_parts.size == 2
     assign namespace = key_parts[0] | strip
     assign key = key_parts[1] | strip
     if namespace != blank and key != blank
-      assign metafield = product.selected_or_first_available_variant.metafields[namespace][key]
+      assign metafield = source_variant.metafields[namespace][key]
       if metafield == blank
         assign metafield = product.metafields[namespace][key]
       endif

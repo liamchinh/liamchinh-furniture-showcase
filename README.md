@@ -1,8 +1,8 @@
 # Furniture store features for Shopify
 
 Furniture shoppers ask two things before they buy: *will it fit?* and *what goes with it?*
-I built a set of product page features that answer both, on top of Shopify's Horizon theme
-and without apps
+I built a set of product and collection page features that answer both, on top of Shopify's
+Horizon theme and without apps
 
 ![Four matching products above Buy the set, with five items selected, a total and one button](images/complete-the-room-desktop.webp)
 
@@ -25,6 +25,23 @@ and without apps
 
 Code: [fit-math.js](assets/fit-math.js), [fit-check.js](assets/fit-check.js),
 [fit-check.liquid](snippets/fit-check.liquid), [dimension-in-cm.liquid](snippets/dimension-in-cm.liquid)
+
+### Find what fits your space
+
+![Living Room collection with a space of 200 by 100 cm and a fit label under each product](images/space-finder-desktop.webp)
+
+- Shoppers enter their space once on a collection page, and each product says "Fits your space",
+  "Fits when turned", "Fits in 2 seats" or "Too big by 90 cm"
+- Product pages open with the same space filled in
+- The labels keep working after filtering, sorting and infinite scroll
+- Products are labelled, not filtered or reordered. Only width and depth are compared, and the
+  page says so
+- A product without both sizes gets no label
+
+Code: [space-finder.js](assets/space-finder.js), [space-finder.liquid](snippets/space-finder.liquid),
+[space-fit-label.liquid](snippets/space-fit-label.liquid),
+[fit-preferences.js](assets/fit-preferences.js). Horizon's collection section renders both
+snippets, so that file is not included here
 
 ### Buy the set
 
@@ -50,7 +67,9 @@ Code: [room-set.js](assets/room-set.js), [room-set.liquid](snippets/room-set.liq
 - The shopper's choice is remembered on later pages
 
 Code: [product-specs.liquid](blocks/product-specs.liquid),
-[_product-spec-row.liquid](blocks/_product-spec-row.liquid), [product-specs.js](assets/product-specs.js)
+[_product-spec-row.liquid](blocks/_product-spec-row.liquid), [product-specs.js](assets/product-specs.js),
+[unit-toggle.liquid](snippets/unit-toggle.liquid),
+[unit-toggle-styles.liquid](snippets/unit-toggle-styles.liquid)
 
 ### Complete the room
 
@@ -59,14 +78,15 @@ Horizon's own section and product cards, so its code is not included here
 
 ## Tests
 
-The size calculations are a separate module with no dependency on Shopify or the browser
+The size calculations and the saved space and unit are separate modules with no dependency on
+Shopify. 18 tests cover them
 
 ```bash
-node --test tests/fit-math.test.mjs
+node --test tests/*.test.mjs
 ```
 
 Needs Node.js 22.7 or later. In the full theme, these tests and Theme Check run in GitHub
-Actions on every push
+Actions on every pull request
 
 ## Whole page
 
@@ -82,5 +102,5 @@ Actions on every push
 ## Credits
 
 Horizon, its Component framework and the cart are by Shopify. The files in this repository
-import from them, so they do not run on their own. The exceptions are `fit-math.js` and its
-tests
+import from them, so they do not run on their own. The exceptions are `fit-math.js`,
+`fit-preferences.js` and their tests

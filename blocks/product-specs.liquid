@@ -109,26 +109,7 @@
         {%- endif -%}
 
         {%- if show_toggle -%}
-          <div
-            class="product-specs__toggle"
-            role="group"
-            aria-label="{{ 'accessibility.product_specs_units' | t }}"
-          >
-            {%- assign units = 'metric,imperial' | split: ',' -%}
-            {%- for unit in units -%}
-              {%- assign unit_label_key = 'content.unit_' | append: unit -%}
-              <button
-                type="button"
-                class="product-specs__toggle-button"
-                data-unit="{{ unit }}"
-                ref="buttons[]"
-                aria-pressed="{% if unit == default_unit %}true{% else %}false{% endif %}"
-                on:click="/setUnit"
-              >
-                {{ unit_label_key | t }}
-              </button>
-            {%- endfor -%}
-          </div>
+          {% render 'unit-toggle', default_unit: default_unit %}
         {%- endif -%}
       </div>
     {%- endif -%}
@@ -160,6 +141,8 @@
   </product-specs-component>
 {%- endif -%}
 
+{% render 'unit-toggle-styles' %}
+
 {% stylesheet %}
   .product-specs {
     display: flex;
@@ -182,44 +165,6 @@
 
   .product-specs__heading {
     margin: 0;
-  }
-
-  .product-specs__toggle {
-    display: inline-flex;
-    padding: var(--padding-2xs);
-    border: var(--style-border-width) solid rgb(var(--color-border-rgb) / var(--opacity-20));
-    border-radius: var(--style-border-radius-pills);
-  }
-
-  /* Without the module the toggle cannot work, so the default system stays visible */
-  product-specs-component:not(:defined) .product-specs__toggle {
-    display: none;
-  }
-
-  .product-specs__toggle-button {
-    min-height: 32px;
-    padding-block: var(--padding-2xs);
-    padding-inline: var(--padding-sm);
-    border: 0;
-    border-radius: var(--style-border-radius-pills);
-    background: transparent;
-    color: var(--color-foreground);
-    font: inherit;
-    font-size: var(--font-paragraph--size);
-    cursor: pointer;
-    transition:
-      background-color var(--animation-speed-fast) var(--animation-easing),
-      color var(--animation-speed-fast) var(--animation-easing);
-  }
-
-  .product-specs__toggle-button[aria-pressed='true'] {
-    background: var(--color-foreground);
-    color: var(--color-background);
-  }
-
-  .product-specs__toggle-button:focus-visible {
-    outline: var(--focus-outline-width) solid currentcolor;
-    outline-offset: var(--focus-outline-offset);
   }
 
   .product-specs__list {
@@ -266,12 +211,6 @@
   .product-specs[data-active-unit='metric'] [data-unit-system='imperial'],
   .product-specs[data-active-unit='imperial'] [data-unit-system='metric'] {
     display: none;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .product-specs__toggle-button {
-      transition: none;
-    }
   }
 {% endstylesheet %}
 

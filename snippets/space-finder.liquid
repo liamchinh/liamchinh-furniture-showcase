@@ -1,0 +1,164 @@
+{%- doc -%}
+  Renders a form for the shopper's space. Every `space-fit-label` in the same section then says
+  whether its product fits. Hidden until its module loads.
+
+  @param {string} id - Unique id used for the form controls.
+  @param {string} default_unit - `metric` or `imperial`, until the shopper picks one.
+
+  @example
+  {% render 'space-finder', id: section.id, default_unit: 'metric' %}
+{%- enddoc -%}
+
+<script
+  src="{{ 'space-finder.js' | asset_url }}"
+  type="module"
+  fetchpriority="low"
+></script>
+
+{%- comment -%} The skip attributes keep the sizes when filtering re-renders the section {%- endcomment -%}
+<space-finder-component
+  class="space-finder"
+  data-active-unit="{{ default_unit }}"
+  data-fits="{{ 'content.space_fit_fits' | t | escape }}"
+  data-turned="{{ 'content.space_fit_turned' | t | escape }}"
+  data-some="{{ 'content.space_fit_some' | t: value: '[value]' | escape }}"
+  data-some-unnamed="{{ 'content.space_fit_some_unnamed' | t | escape }}"
+  data-too-big="{{ 'content.space_fit_too_big' | t: amount: '[amount]' | escape }}"
+  data-skip-node-update
+  data-skip-subtree-update
+>
+  <div class="space-finder__form">
+    <fieldset class="space-finder__fields">
+      <legend class="space-finder__heading h5">{{ 'content.space_finder_heading' | t }}</legend>
+      {%- assign sides = 'width,depth' | split: ',' -%}
+      {%- for side in sides -%}
+        {%- liquid
+          assign input_id = 'space-finder-' | append: id | append: '-' | append: side
+          assign label_key = 'content.fit_check_' | append: side
+        -%}
+        <div class="space-finder__field">
+          <label
+            class="space-finder__label"
+            for="{{ input_id }}"
+          >
+            {{ label_key | t }}
+            <span data-unit-system="metric">(cm)</span>
+            <span data-unit-system="imperial">(in)</span>
+          </label>
+          <input
+            class="space-finder__input"
+            id="{{ input_id }}"
+            type="number"
+            inputmode="decimal"
+            min="0"
+            step="any"
+            autocomplete="off"
+            data-side="{{ side }}"
+            data-skip-node-update
+            ref="inputs[]"
+            on:input="/handleInput"
+          >
+        </div>
+      {%- endfor -%}
+    </fieldset>
+    {% render 'unit-toggle', default_unit: default_unit %}
+  </div>
+
+  <div role="status">
+    <p
+      class="space-finder__status"
+      ref="status"
+      hidden
+    >
+      {{ 'content.space_finder_status' | t }}
+    </p>
+  </div>
+</space-finder-component>
+
+{% render 'unit-toggle-styles' %}
+
+{% stylesheet %}
+  .space-finder {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-sm);
+    min-width: 0;
+    padding-block-end: var(--padding-xl);
+  }
+
+  /* Keep the room, so the products do not move when the module loads or the status shows */
+  .space-finder:not(:defined),
+  .space-finder__status[hidden] {
+    display: flex;
+    visibility: hidden;
+  }
+
+  @media (scripting: none) {
+    .space-finder {
+      display: none;
+    }
+  }
+
+  .space-finder__form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--gap-md);
+  }
+
+  .space-finder__fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 10rem));
+    gap: var(--gap-sm);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .space-finder__heading {
+    margin-block-end: var(--margin-xs);
+    padding: 0;
+  }
+
+  .space-finder__field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-2xs);
+    min-width: 0;
+  }
+
+  .space-finder__label,
+  .space-finder__status {
+    margin: 0;
+    color: rgb(var(--color-foreground-rgb) / var(--opacity-70));
+    font-size: var(--font-size--sm);
+  }
+
+  .space-finder__input {
+    width: 100%;
+    min-height: var(--minimum-touch-target);
+    padding-inline: var(--padding-sm);
+    border: var(--style-border-width-inputs) solid var(--color-input-border);
+    border-radius: var(--style-border-radius-inputs);
+    color: var(--color-input-text);
+    background: var(--color-input-background);
+  }
+
+  .space-finder__input:focus-visible {
+    outline: var(--focus-outline-width) solid currentcolor;
+    outline-offset: var(--focus-outline-offset);
+  }
+
+  .space-finder[data-active-unit='metric'] [data-unit-system='imperial'],
+  .space-finder[data-active-unit='imperial'] [data-unit-system='metric'] {
+    display: none;
+  }
+
+  /* The results list is not a grid on mobile, so it has no page margin of its own */
+  @media screen and (max-width: 749px) {
+    .space-finder {
+      padding-inline: var(--page-margin);
+    }
+  }
+{% endstylesheet %}

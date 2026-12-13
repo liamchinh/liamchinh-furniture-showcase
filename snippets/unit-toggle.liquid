@@ -1,0 +1,31 @@
+{%- doc -%}
+  Renders the metric / imperial switch. The closest component needs a public `setUnit(event)`,
+  updates `aria-pressed` on the buttons, hides the values of the other unit and renders
+  `unit-toggle-styles`.
+
+  @param {string} default_unit - `metric` or `imperial`.
+
+  @example
+  {% render 'unit-toggle', default_unit: 'metric' %}
+{%- enddoc -%}
+
+<div
+  class="unit-toggle"
+  role="group"
+  aria-label="{{ 'accessibility.product_specs_units' | t }}"
+>
+  {%- assign units = 'metric,imperial' | split: ',' -%}
+  {%- for unit in units -%}
+    {%- assign unit_label_key = 'content.unit_' | append: unit -%}
+    <button
+      type="button"
+      class="unit-toggle__button"
+      data-unit="{{ unit }}"
+      ref="buttons[]"
+      aria-pressed="{% if unit == default_unit %}true{% else %}false{% endif %}"
+      on:click="/setUnit"
+    >
+      {{ unit_label_key | t }}
+    </button>
+  {%- endfor -%}
+</div>

@@ -1,0 +1,136 @@
+{%- doc -%}
+  Renders an empty label that says whether a product fits the space entered in `space-finder`,
+  which loads the module that fills it in. Renders nothing when a width or depth is unknown,
+  because the answer could be wrong.
+
+  @param {object} product - The product to check.
+  @param {string} width_key - Width metafield as namespace.key.
+  @param {string} depth_key - Depth metafield as namespace.key.
+
+  @example
+  {% render 'space-fit-label', product: product, width_key: 'custom.width', depth_key: 'custom.depth' %}
+{%- enddoc -%}
+
+{%- liquid
+  # shortcut: no label over 50 variants to limit metafield reads, raise it if server time allows
+  assign can_check = true
+  if product.variants.size == 0 or product.variants.size > 50
+    assign can_check = false
+  endif
+
+  assign sizes = ''
+  assign first_size = ''
+  assign sizes_differ = false
+  if can_check
+    for variant in product.variants
+      capture width
+        render 'dimension-in-cm', product: product, metafield_key: width_key, variant: variant
+      endcapture
+      capture depth
+        render 'dimension-in-cm', product: product, metafield_key: depth_key, variant: variant
+      endcapture
+      assign width = width | strip
+      assign depth = depth | strip
+      if width == blank or depth == blank
+        assign can_check = false
+        break
+      endif
+
+      assign options = variant.options | json
+      capture size
+        echo '"width":'
+        echo width
+        echo ',"depth":'
+        echo depth
+      endcapture
+      assign size = size | strip_newlines | remove: ' '
+      if forloop.first
+        assign first_size = size
+      elsif size != first_size
+        assign sizes_differ = true
+      endif
+      assign sizes = sizes | append: ',{"options":' | append: options | append: ',' | append: size | append: '}'
+    endfor
+  endif
+
+  if sizes_differ
+    assign sizes = sizes | remove_first: ','
+  else
+    assign sizes = '{"options":[],' | append: first_size | append: '}'
+  endif
+-%}
+
+{%- if can_check -%}
+  <space-fit-label
+    class="space-fit-label"
+    data-variants="{{ sizes | prepend: '[' | append: ']' | escape }}"
+    data-skip-node-update
+    data-skip-subtree-update
+    hidden
+  >
+    <span
+      class="svg-wrapper space-fit-label__icon space-fit-label__icon--fits"
+      aria-hidden="true"
+    >
+      {{- 'icon-checkmark.svg' | inline_asset_content -}}
+    </span>
+    <span
+      class="svg-wrapper space-fit-label__icon space-fit-label__icon--too-big"
+      aria-hidden="true"
+    >
+      {{- 'icon-error.svg' | inline_asset_content -}}
+    </span>
+    <span data-message></span>
+  </space-fit-label>
+{%- endif -%}
+
+{% stylesheet %}
+  .space-fit-label {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--gap-2xs);
+    min-width: 0;
+    padding-block-start: var(--padding-2xs);
+    font-size: var(--font-size--sm);
+    overflow-wrap: anywhere;
+  }
+
+  .space-fit-label[hidden],
+  [product-grid-view='zoom-out'] .space-fit-label,
+  .space-fit-label:not([data-fits]) .space-fit-label__icon--fits,
+  .space-fit-label[data-fits] .space-fit-label__icon--too-big {
+    display: none;
+  }
+
+  .space-fit-label__icon {
+    flex-shrink: 0;
+    width: 1lh;
+    height: 1lh;
+  }
+
+  .space-fit-label__icon--fits {
+    color: var(--color-success);
+  }
+
+  .space-fit-label__icon--too-big {
+    color: var(--color-error);
+  }
+
+  /* Cards fill the grid item, so make room for the label below */
+  .product-grid__item:has(> .space-fit-label:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .product-grid__item:has(> .space-fit-label:not([hidden])) > .product-card {
+    flex: 1 1 auto;
+    height: auto;
+  }
+
+  /* Lines up with the text of edge-to-edge cards */
+  @media screen and (max-width: 749px) {
+    :is(.collection-wrapper--full-width, .collection-wrapper--full-width-on-mobile) .space-fit-label {
+      padding-inline: var(--padding-xs);
+    }
+  }
+{% endstylesheet %}
